@@ -30,5 +30,6 @@ Keys stay on the server inside the functions; they are never sent to the browser
 - `netlify/functions/extract.js` reads a page from a URL
 - `netlify/functions/analyze.js` AI scoring for 7 checks
 - `netlify/functions/fix.js` writes the "Do it for me" rewrite for an issue
+- `netlify/functions/share.mjs` and `report.mjs` save and load shared reports (Netlify Blobs) for short links like /r/AbC123xYz9
 - `netlify/functions/uniqueness.js` online uniqueness check
 - `netlify/lib/util.js` shared helpers

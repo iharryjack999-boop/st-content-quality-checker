@@ -180,7 +180,7 @@ function gauge(score,c){
 
 function render(res,sources,note){
   out.textContent="";
-  if(shared){const b=el("div","card");b.appendChild(el("b",null,"Shared content quality report"));const n=el("div","note",(sharedDate?"Generated on "+sharedDate+". ":"")+"This is a read-only copy. ");const a=el("a",null,"Check your own content");a.href=location.pathname;n.appendChild(a);b.appendChild(n);out.appendChild(b)}
+  if(shared){const b=el("div","card");b.appendChild(el("b",null,"Shared content quality report"));const n=el("div","note",(sharedDate?"Generated on "+sharedDate+". ":"")+"This is a read-only copy. ");const a=el("a",null,"Check your own content");a.href="/";n.appendChild(a);b.appendChild(n);out.appendChild(b)}
   const cats=CATS.map(([k,n,d,w,ic])=>({k,n,d,w,ic,...((res.categories||{})[k]||{score:null,summary:"Not assessed.",issues:[]})}));
   const scored=cats.filter(c=>typeof c.score==="number"),tw=scored.reduce((a,c)=>a+c.w,0)||1;
   const overall=Math.round(scored.reduce((a,c)=>a+c.score*c.w,0)/tw),[label,c]=band(overall);
@@ -225,15 +225,19 @@ function payloadOf(cats,res,sources,overall){
   return{o:overall,categories:c,verdict:String(res.verdict||"").slice(0,300),sources:(sources||[]).slice(0,4).map(x=>({url:x.url,title:String(x.title||"").slice(0,90)})),date:new Date().toISOString().slice(0,10)}}
 async function buildShare(panel,payload){
   panel.textContent="";panel.appendChild(el("b",null,"Share this report"));
-  const msg=el("div","note","Preparing link…");panel.appendChild(msg);
-  const link=location.origin+location.pathname+"#r="+await pack(payload);
-  msg.textContent="The link contains this report's scores, issues and short excerpts, not your full text."+(link.length>6000?" This link is long, so some apps may cut it off. Save as PDF is safer then.":"");
+  const msg=el("div","note","Creating a short link…");panel.appendChild(msg);
+  let link;
+  try{const r=await api("share",{report:payload});link=location.origin+"/r/"+r.id;
+    msg.textContent="Anyone with this link can view this report. It holds the scores, issues and short excerpts, not your full text."}
+  catch(e){link=location.origin+"/#r="+await pack(payload);
+    msg.textContent="A short link could not be created ("+e.message+"), so this is a longer link that works on its own."}
   const row=el("div","btns");
   const mk=(t,f)=>{const b=el("button","ghost sm",t);b.onclick=f;row.appendChild(b);return b};
   const c=mk("Copy link",async()=>{try{await navigator.clipboard.writeText(link);c.textContent="Copied"}catch{c.textContent="Copy failed"}setTimeout(()=>c.textContent="Copy link",1600)});
   if(navigator.share)mk("Share…",()=>navigator.share({title:"Content quality report",url:link}).catch(()=>{}));
   mk("Email",()=>{location.href="mailto:?subject="+encodeURIComponent("Content quality report ("+payload.o+"/100)")+"&body="+encodeURIComponent("Content quality score: "+payload.o+"/100\n\nFull report: "+link)});
   mk("Save as PDF",()=>window.print());
+  const shown=el("div","note",link);shown.style.wordBreak="break-all";panel.appendChild(shown);
   panel.appendChild(row)}
 function fixer(s,cat){
   const w=el("div","dw"),b=el("button","do","Do it for me"),res=el("div","res");res.hidden=true;
@@ -268,9 +272,15 @@ go.onclick=async()=>{
   go.disabled=false;
   if(window.innerWidth<=960)out.scrollIntoView({behavior:"smooth"});
 };
-(async()=>{const m=location.hash.match(/^#r=(.+)$/);if(!m)return;
-  try{const d=await unpack(m[1]);shared=true;sharedDate=d.date||"";document.body.classList.add("shared");render({categories:d.categories,verdict:d.verdict},d.sources||[])}
-  catch{out.textContent="";const b=el("div","card err");b.appendChild(el("b",null,"This shared link is not valid"));b.appendChild(el("div","note","It may be incomplete. Ask the sender to share it again."));out.appendChild(b)}})();
+(async()=>{
+  const pm=location.pathname.match(/^\/r\/([A-Za-z0-9]{8,16})\/?$/),hm=location.hash.match(/^#r=(.+)$/);
+  if(!pm&&!hm)return;
+  document.body.classList.add("shared");loading("Opening shared report…");
+  try{let d;
+    if(pm){const r=await fetch("/.netlify/functions/report?id="+pm[1]);if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||"Report not found");d=await r.json()}
+    else d=await unpack(hm[1]);
+    shared=true;sharedDate=d.date||"";render({categories:d.categories,verdict:d.verdict},d.sources||[])}
+  catch(e){out.textContent="";const b=el("div","card err");b.appendChild(el("b",null,"This shared link could not be opened"));b.appendChild(el("div","note",(e&&e.message)||"It may be incomplete or expired."));const a=el("a",null,"Check your own content");a.href="/";b.appendChild(a);out.appendChild(b)}})();
 </script>
 </body>
 </html>
