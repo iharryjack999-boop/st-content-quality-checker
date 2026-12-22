@@ -88,6 +88,12 @@ main{padding:34px clamp(18px,4vw,48px) 70px;max-width:980px;width:100%}
 .rl{font-weight:600;font-size:13px;color:var(--blue);margin-bottom:4px}
 .rt{white-space:pre-wrap;overflow-wrap:anywhere}
 .sm{padding:4px 12px;font-size:13px;margin-top:8px}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.shr{margin-top:0}.shr .btns{margin-top:12px}
+.shared .rail{display:none}.shared .layout{grid-template-columns:1fr}.shared main{margin:0 auto}
+@media print{:root{--paper:#fff;--surface:#fff;--ink:#15213B;--mute:#59657F;--line:#DCE2ED;--soft:#F5F7FB;--good:#14804F;--mid:#B26F08;--bad:#C93A35;--goodbg:#E5F5EC;--midbg:#FBF0DB;--badbg:#FBE7E6;--shadow:none}
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .rail,.btns,.dw,.shr{display:none!important}.layout{display:block}main{max-width:none;padding:0}.card{break-inside:avoid;box-shadow:none}}
 @media (max-width:960px){.layout{grid-template-columns:1fr}.rail{position:static;height:auto}.hero{grid-template-columns:1fr;justify-items:center;text-align:center}.ov{grid-template-columns:1fr;text-align:left;width:100%}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto}}
 </style>
@@ -174,6 +180,7 @@ function gauge(score,c){
 
 function render(res,sources,note){
   out.textContent="";
+  if(shared){const b=el("div","card");b.appendChild(el("b",null,"Shared content quality report"));const n=el("div","note",(sharedDate?"Generated on "+sharedDate+". ":"")+"This is a read-only copy. ");const a=el("a",null,"Check your own content");a.href=location.pathname;n.appendChild(a);b.appendChild(n);out.appendChild(b)}
   const cats=CATS.map(([k,n,d,w,ic])=>({k,n,d,w,ic,...((res.categories||{})[k]||{score:null,summary:"Not assessed.",issues:[]})}));
   const scored=cats.filter(c=>typeof c.score==="number"),tw=scored.reduce((a,c)=>a+c.w,0)||1;
   const overall=Math.round(scored.reduce((a,c)=>a+c.score*c.w,0)/tw),[label,c]=band(overall);
@@ -186,7 +193,9 @@ function render(res,sources,note){
   side.appendChild(ov);hero.appendChild(side);out.appendChild(hero);
   const tools=el("div","tools");tools.appendChild(el("h2",null,"Detailed checks"));
   const cp=el("button","ghost","Copy report");cp.onclick=async()=>{const lines=["Content quality report: "+overall+"/100 ("+label+")",""];cats.forEach(x=>{lines.push(x.n+": "+(x.score==null?"n/a":x.score+"/100"));(x.issues||[]).forEach(i=>{lines.push("  - "+i.problem+(i.excerpt?' ("'+i.excerpt+'")':"")+" | Fix: "+i.fix)})});try{await navigator.clipboard.writeText(lines.join("\n"));cp.textContent="Copied"}catch{cp.textContent="Copy failed"}setTimeout(()=>cp.textContent="Copy report",1800)};
-  tools.appendChild(cp);out.appendChild(tools);
+  const panel=el("div","card shr");panel.hidden=true;const bt=el("div","btns");bt.appendChild(cp);
+  if(!shared){const sh=el("button","ghost","Share report");sh.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden)buildShare(panel,payloadOf(cats,res,sources,overall))};bt.appendChild(sh)}
+  tools.appendChild(bt);out.appendChild(tools);out.appendChild(panel);
   cats.forEach(x=>{
     const k=cls(x.score),card=el("section","card "+k);card.id="cat-"+x.k;
     const ch=el("div","ch");ch.appendChild(icon(x.ic));
@@ -197,11 +206,35 @@ function render(res,sources,note){
     if(x.k==="uniqueness"&&sources&&sources.length){const p=el("div","src","Related pages covering similar ground: ");sources.slice(0,5).forEach(s=>{if(/^https?:\/\//.test(s.url)){const a=el("a",null,s.title||s.url);a.href=s.url;a.target="_blank";a.rel="noopener";p.appendChild(a);p.appendChild(document.createTextNode("  "))}});card.appendChild(p)}
     const iss=x.issues||[];
     if(!iss.length&&x.score!=null)card.appendChild(el("div","ok","No issues found."));
-    iss.forEach(s=>{const d=el("div","issue");d.appendChild(el("div","p",s.problem));if(s.excerpt)d.appendChild(el("q",null,"“"+s.excerpt+"”"));const f=el("div","fix");f.appendChild(el("b",null,"Fix"));f.appendChild(el("span",null,s.fix||""));d.appendChild(f);d.appendChild(fixer(s,x.n));card.appendChild(d)});
+    iss.forEach(s=>{const d=el("div","issue");d.appendChild(el("div","p",s.problem));if(s.excerpt)d.appendChild(el("q",null,"“"+s.excerpt+"”"));const f=el("div","fix");f.appendChild(el("b",null,"Fix"));f.appendChild(el("span",null,s.fix||""));d.appendChild(f);if(!shared)d.appendChild(fixer(s,x.n));card.appendChild(d)});
     out.appendChild(card)});
   out.appendChild(el("p","note","Scores are an AI-assisted estimate. Uniqueness compares your content's information and angle with related pages found through web search. It is not a copy-paste or plagiarism scan."));
 }
 
+let shared=false,sharedDate="";
+const b64=u=>{let s="";for(let i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")};
+const unb64=t=>{t=t.replace(/-/g,"+").replace(/_/g,"/");while(t.length%4)t+="=";const s=atob(t),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
+async function pack(o){const u=new TextEncoder().encode(JSON.stringify(o));
+  if(window.CompressionStream){const b=await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();return "z"+b64(new Uint8Array(b))}
+  return "j"+b64(u)}
+async function unpack(t){const u=unb64(t.slice(1));
+  if(t[0]==="z"){const b=await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();return JSON.parse(new TextDecoder().decode(b))}
+  return JSON.parse(new TextDecoder().decode(u))}
+function payloadOf(cats,res,sources,overall){
+  const c={};cats.forEach(x=>{c[x.k]={score:x.score,summary:String(x.summary||"").slice(0,320),issues:(x.issues||[]).slice(0,3).map(i=>({problem:String(i.problem||"").slice(0,160),excerpt:String(i.excerpt||"").slice(0,140),fix:String(i.fix||"").slice(0,320)}))}});
+  return{o:overall,categories:c,verdict:String(res.verdict||"").slice(0,300),sources:(sources||[]).slice(0,4).map(x=>({url:x.url,title:String(x.title||"").slice(0,90)})),date:new Date().toISOString().slice(0,10)}}
+async function buildShare(panel,payload){
+  panel.textContent="";panel.appendChild(el("b",null,"Share this report"));
+  const msg=el("div","note","Preparing link…");panel.appendChild(msg);
+  const link=location.origin+location.pathname+"#r="+await pack(payload);
+  msg.textContent="The link contains this report's scores, issues and short excerpts, not your full text."+(link.length>6000?" This link is long, so some apps may cut it off. Save as PDF is safer then.":"");
+  const row=el("div","btns");
+  const mk=(t,f)=>{const b=el("button","ghost sm",t);b.onclick=f;row.appendChild(b);return b};
+  const c=mk("Copy link",async()=>{try{await navigator.clipboard.writeText(link);c.textContent="Copied"}catch{c.textContent="Copy failed"}setTimeout(()=>c.textContent="Copy link",1600)});
+  if(navigator.share)mk("Share…",()=>navigator.share({title:"Content quality report",url:link}).catch(()=>{}));
+  mk("Email",()=>{location.href="mailto:?subject="+encodeURIComponent("Content quality report ("+payload.o+"/100)")+"&body="+encodeURIComponent("Content quality score: "+payload.o+"/100\n\nFull report: "+link)});
+  mk("Save as PDF",()=>window.print());
+  panel.appendChild(row)}
 function fixer(s,cat){
   const w=el("div","dw"),b=el("button","do","Do it for me"),res=el("div","res");res.hidden=true;
   b.onclick=async()=>{b.disabled=true;b.textContent="Writing…";res.hidden=true;
@@ -235,6 +268,9 @@ go.onclick=async()=>{
   go.disabled=false;
   if(window.innerWidth<=960)out.scrollIntoView({behavior:"smooth"});
 };
+(async()=>{const m=location.hash.match(/^#r=(.+)$/);if(!m)return;
+  try{const d=await unpack(m[1]);shared=true;sharedDate=d.date||"";document.body.classList.add("shared");render({categories:d.categories,verdict:d.verdict},d.sources||[])}
+  catch{out.textContent="";const b=el("div","card err");b.appendChild(el("b",null,"This shared link is not valid"));b.appendChild(el("div","note","It may be incomplete. Ask the sender to share it again."));out.appendChild(b)}})();
 </script>
 </body>
 </html>
