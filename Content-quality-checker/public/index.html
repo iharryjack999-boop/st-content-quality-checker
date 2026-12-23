@@ -122,15 +122,16 @@ main{padding:34px clamp(18px,4vw,48px) 70px;max-width:980px;width:100%}
 </div>
 <script>
 const CATS=[
-["value","Value","Solves the reader's problem and matches search intent.",14,"star"],
-["originality","Originality","Fresh angle and own insight, not generic or templated.",14,"bulb"],
-["readiness","Readiness","Structure, headings, intro, conclusion and flow.",12,"check"],
-["grammar","Grammar","Spelling, grammar, punctuation and awkward phrasing.",12,"pen"],
-["uniqueness","Uniqueness","How much new information and angle you add compared with related pages online.",16,"copy"],
+["value","Value","Solves the reader's problem and matches search intent.",12,"star"],
+["relevance","Relevance & focus","Every section serves the main topic and search intent.",10,"target"],
+["originality","Originality","Fresh angle and own insight, not generic or templated.",12,"bulb"],
+["readiness","Readiness","Structure, headings, intro, conclusion and flow.",10,"check"],
+["grammar","Grammar","Spelling, grammar, punctuation and awkward phrasing.",10,"pen"],
+["uniqueness","Uniqueness","How much new information and angle you add compared with related pages online.",14,"copy"],
 ["eeat","E-E-A-T signals","Experience, expertise, authority and citations.",12,"shield"],
 ["trust","Trust","Accurate claims, sources and a balanced tone.",10,"lock"],
 ["info","Valuable information","Specific facts, data, examples and depth over filler.",10,"bars"]];
-const ICON={star:"M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z",bulb:"M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0012 3z",check:"M5 13l4 4L19 7",pen:"M4 20h4l10-10-4-4L4 16v4zM13.5 6.5l4 4",copy:"M9 9h10v10H9zM5 15V5h10",shield:"M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6zM9 12l2 2 4-4",lock:"M6 11h12v9H6zM8 11V8a4 4 0 018 0v3",bars:"M5 20V10M12 20V4M19 20v-7"};
+const ICON={target:"M12 4a8 8 0 100 16 8 8 0 000-16zM12 8a4 4 0 100 8 4 4 0 000-8z",star:"M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z",bulb:"M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0012 3z",check:"M5 13l4 4L19 7",pen:"M4 20h4l10-10-4-4L4 16v4zM13.5 6.5l4 4",copy:"M9 9h10v10H9zM5 15V5h10",shield:"M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6zM9 12l2 2 4-4",lock:"M6 11h12v9H6zM8 11V8a4 4 0 018 0v3",bars:"M5 20V10M12 20V4M19 20v-7"};
 const $=id=>document.getElementById(id);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const words=s=>(s.trim().match(/\S+/g)||[]).length;
@@ -239,13 +240,21 @@ async function buildShare(panel,payload){
   mk("Save as PDF",()=>window.print());
   const shown=el("div","note",link);shown.style.wordBreak="break-all";panel.appendChild(shown);
   panel.appendChild(row)}
+function rich(t){const f=document.createDocumentFragment(),re=/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;let i=0,m;
+  while((m=re.exec(t))){f.appendChild(document.createTextNode(t.slice(i,m.index)));const a=el("a",null,m[1]);a.href=m[2];a.target="_blank";a.rel="noopener";f.appendChild(a);i=re.lastIndex}
+  f.appendChild(document.createTextNode(t.slice(i)));return f}
+async function copyRich(t){
+  const link=/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,plain=t.replace(link,"$1 ($2)");
+  const html=t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;").replace(link,'<a href="$2">$1</a>').replace(/\n/g,"<br>");
+  try{await navigator.clipboard.write([new ClipboardItem({"text/html":new Blob([html],{type:"text/html"}),"text/plain":new Blob([plain],{type:"text/plain"})})])}
+  catch{await navigator.clipboard.writeText(plain)}}
 function fixer(s,cat){
   const w=el("div","dw"),b=el("button","do","Do it for me"),res=el("div","res");res.hidden=true;
   b.onclick=async()=>{b.disabled=true;b.textContent="Writing…";res.hidden=true;
     try{const r=await api("fix",{problem:s.problem,excerpt:s.excerpt||"",fix:s.fix||"",category:cat,text:ctx.text,keyword:ctx.kw});
-      res.textContent="";res.appendChild(el("div","rl",s.excerpt?"Suggested rewrite":"Suggested text"));res.appendChild(el("div","rt",r.revised));
+      res.textContent="";res.appendChild(el("div","rl",s.excerpt?"Suggested rewrite":"Suggested text"));const rt=el("div","rt");rt.appendChild(rich(r.revised));res.appendChild(rt);
       if(r.explanation)res.appendChild(el("div","note",r.explanation));
-      const cb=el("button","ghost sm","Copy");cb.onclick=async()=>{try{await navigator.clipboard.writeText(r.revised);cb.textContent="Copied"}catch{cb.textContent="Copy failed"}setTimeout(()=>cb.textContent="Copy",1600)};res.appendChild(cb)
+      const cb=el("button","ghost sm","Copy");cb.onclick=async()=>{try{await copyRich(r.revised);cb.textContent="Copied"}catch{cb.textContent="Copy failed"}setTimeout(()=>cb.textContent="Copy",1600)};res.appendChild(cb)
     }catch(e){res.textContent="";res.appendChild(el("div","note",e.message))}
     res.hidden=false;b.disabled=false;b.textContent="Try another version"};
   w.appendChild(b);w.appendChild(res);return w}
@@ -258,7 +267,7 @@ go.onclick=async()=>{
   if(!useUrl&&words(t)<100){st.textContent="Paste at least 100 words to check.";return}
   go.disabled=true;st.textContent="";
   try{
-    if(useUrl){loading("Reading the page…");const x=await api("extract",{url:pageUrl});t=x.text;txt.value=t;$("wc").textContent=words(t)+" words";if(words(t)<100)throw new Error("Could not read enough text from that page. Switch to Paste text and add it manually.")}
+    if(useUrl){loading("Reading the page…");const x=await api("extract",{url:pageUrl});t=x.text;txt.value=t;$("wc").textContent=words(t)+" words";st.textContent="Read "+words(t).toLocaleString()+" words from the page.";if(words(t)<100)throw new Error("Could not read enough text from that page. Switch to Paste text and add it manually.")}
     loading("Reviewing your content…");ctx={text:t,kw};
     const [a,u]=await Promise.allSettled([api("analyze",{text:t,keyword:kw}),api("uniqueness",{text:t,keyword:kw,selfUrl:useUrl?pageUrl:""})]);
     if(a.status!=="fulfilled")throw a.reason;

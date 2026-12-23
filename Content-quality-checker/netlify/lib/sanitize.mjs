@@ -1,5 +1,5 @@
 // Rebuilds a report from scratch with only known fields and length limits (never stores raw input)
-const KEYS=["value","originality","readiness","grammar","uniqueness","eeat","trust","info"];
+const KEYS=["value","relevance","originality","readiness","grammar","uniqueness","eeat","trust","info"];
 const str=(v,n)=>String(v==null?"":v).slice(0,n);
 const num=v=>{const n=Math.round(+v);return isNaN(n)?null:Math.max(0,Math.min(100,n))};
 export function cleanReport(r){
