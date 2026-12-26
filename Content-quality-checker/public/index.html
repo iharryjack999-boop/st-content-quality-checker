@@ -252,7 +252,7 @@ async function copyRich(t){
 function fixer(s,cat){
   const w=el("div","dw"),b=el("button","do","Do it for me"),res=el("div","res");res.hidden=true;
   b.onclick=async()=>{b.disabled=true;b.textContent="Writing…";res.hidden=true;
-    try{const r=await api("fix",{problem:s.problem,excerpt:s.excerpt||"",fix:s.fix||"",category:cat,text:ctx.text,keyword:ctx.kw});
+    try{const r=await apiRetry("fix",{problem:s.problem,excerpt:s.excerpt||"",fix:s.fix||"",category:cat,text:ctx.text,keyword:ctx.kw},()=>{b.textContent="Retrying…"});
       res.textContent="";res.appendChild(el("div","rl",s.excerpt?"Suggested rewrite":"Suggested text"));const rt=el("div","rt");rt.appendChild(rich(r.revised));res.appendChild(rt);
       if(r.explanation)res.appendChild(el("div","note",r.explanation));
       const cb=el("button","ghost sm","Copy");cb.onclick=async()=>{try{await copyRich(r.revised);cb.textContent="Copied"}catch{cb.textContent="Copy failed"}setTimeout(()=>cb.textContent="Copy",1600)};res.appendChild(cb)
@@ -261,21 +261,36 @@ function fixer(s,cat){
   w.appendChild(b);w.appendChild(res);return w}
 function loading(msg){out.textContent="";const c=el("div","card");c.appendChild(el("h2",null,msg));c.appendChild(el("p","note","This usually takes 10 to 30 seconds."));[100,92,78,60].forEach(w=>{const s=el("div","sk");s.style.width=w+"%";c.appendChild(s)});out.appendChild(c)}
 
-const api=async(n,b)=>{const r=await fetch("/.netlify/functions/"+n,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||("Request failed ("+r.status+")"));return d};
+const api=async(n,b)=>{let r;
+  try{r=await fetch("/.netlify/functions/"+n,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)})}
+  catch{const e=new Error("Network problem. Check your connection and try again.");e.retryable=true;throw e}
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok){const e=new Error(d.error||("The server took too long or had a problem ("+r.status+")"));e.retryable=d.retryable!==false&&(r.status>=500||r.status===429);e.retryAfter=d.retryAfter||0;throw e}
+  return d};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// Retries on its own (up to 3 tries) for slow, rate-limited or malformed AI replies
+async function apiRetry(n,b,onRetry){
+  let last;
+  for(let i=1;i<=3;i++){
+    try{return await api(n,b)}
+    catch(e){last=e;if(e.retryable===false||i===3)break;
+      if(onRetry)onRetry(i+1);await sleep(Math.max(1200*i,(e.retryAfter||0)*1000+300))}}
+  throw last}
+const retryMsg=i=>{st.textContent="This is taking longer than usual. Trying again ("+i+" of 3)…"};
 go.onclick=async()=>{
   let t=txt.value.trim();const pageUrl=$("url").value.trim(),kw=$("kw").value.trim(),useUrl=mode==="url";
   if(useUrl&&!/^https?:\/\/\S+$/i.test(pageUrl)){st.textContent="Enter a full page address starting with http:// or https://";return}
   if(!useUrl&&words(t)<100){st.textContent="Paste at least 100 words to check.";return}
   go.disabled=true;st.textContent="";
   try{
-    if(useUrl){loading("Reading the page…");const x=await api("extract",{url:pageUrl});t=x.text;txt.value=t;$("wc").textContent=words(t)+" words";st.textContent="Read "+words(t).toLocaleString()+" words from the page.";if(words(t)<100)throw new Error("Only "+words(t)+" words could be read from that page. It may load its text with JavaScript or block automated readers. Switch to Paste text and add the article manually.")}
+    if(useUrl){loading("Reading the page…");const x=await apiRetry("extract",{url:pageUrl},retryMsg);t=x.text;txt.value=t;$("wc").textContent=words(t)+" words";st.textContent="Read "+words(t).toLocaleString()+" words from the page.";if(words(t)<100)throw new Error("Only "+words(t)+" words could be read from that page. It may load its text with JavaScript or block automated readers. Switch to Paste text and add the article manually.")}
     loading("Reviewing your content…");ctx={text:t,kw};
-    const [a,u]=await Promise.allSettled([api("analyze",{text:t,keyword:kw}),api("uniqueness",{text:t,keyword:kw,selfUrl:useUrl?pageUrl:""})]);
+    const [a,u]=await Promise.allSettled([apiRetry("analyze",{text:t,keyword:kw},retryMsg),apiRetry("uniqueness",{text:t,keyword:kw,selfUrl:useUrl?pageUrl:""},retryMsg)]);
     if(a.status!=="fulfilled")throw a.reason;
     const res=a.value;res.categories=res.categories||{};let src=[];
     if(u.status==="fulfilled"&&typeof u.value.score==="number"){res.categories.uniqueness={score:u.value.score,summary:u.value.summary,issues:u.value.issues||[]};src=u.value.sources||[]}
     else res.categories.uniqueness={score:null,summary:(u.value&&u.value.summary)||"Online comparison could not be run ("+((u.reason&&u.reason.message)||"search unavailable")+").",issues:[]};
-    render(res,src);
+    render(res,src);st.textContent=useUrl?"Read "+words(t).toLocaleString()+" words from the page.":"";
   }catch(e){
     if(words(t)>=100)render(local(t),[],e.message);
     else{out.textContent="";const b=el("div","card err");b.appendChild(el("b",null,"Something went wrong"));b.appendChild(el("div","note",e.message));out.appendChild(b)}}

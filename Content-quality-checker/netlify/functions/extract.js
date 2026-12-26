@@ -46,7 +46,7 @@ exports.handler=async e=>{
    const loc=r.headers.get("location");
    if(r.status>=300&&r.status<400&&loc){cur=new URL(loc,cur);if(blocked(cur.hostname))return json(400,{error:"Redirect to a blocked address."});continue}
    break}
-  if(!r.ok)return json(502,{error:"The page returned status "+r.status+(r.status===403||r.status===401?" (it may block automated readers)":"")+". Paste the text instead."});
+  if(!r.ok)return json(502,{error:"The page returned status "+r.status+(r.status===403||r.status===401?" (it may block automated readers)":"")+". Paste the text instead.",retryable:false});
   const raw=(await r.text()).slice(0,3e6);
   const title=dec((raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i)||["",""])[1]).trim();
   const base=clean(raw);
@@ -64,4 +64,4 @@ exports.handler=async e=>{
    else if(wc(whole)>=100){text=whole;source="whole page"}
    else{text=[art,page,whole,embText].sort((a,b)=>wc(b)-wc(a))[0]||"";source="too little text"}}
   return json(200,{title,text:text.slice(0,60000),source,words:wc(text)})
- }catch(err){return json(502,{error:"Could not fetch the page ("+(err.name==="AbortError"?"timed out":err.message)+"). Paste the text instead."})}};
+ }catch(err){return json(502,{error:"Could not fetch the page ("+(err.name==="AbortError"?"timed out":err.message)+"). Paste the text instead.",retryable:err.name==="AbortError"})}};
