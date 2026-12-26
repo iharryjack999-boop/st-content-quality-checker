@@ -4,9 +4,3 @@
 
 [functions]
   node_bundler = "esbuild"
-
-# Short share links: /r/abc123 opens the app, which then loads the saved report
-[[redirects]]
-  from = "/r/*"
-  to = "/index.html"
-  status = 200
