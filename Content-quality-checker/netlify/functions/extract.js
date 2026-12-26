@@ -14,12 +14,7 @@ exports.handler=async e=>{
   let h=(await r.text()).slice(0,2e6);
   const title=dec((h.match(/<title[^>]*>([\s\S]*?)<\/title>/i)||["",""])[1]).trim();
   h=h.replace(/<!--[\s\S]*?-->/g,"").replace(/<(script|style|noscript|svg|nav|header|footer|aside|form|iframe)[\s\S]*?<\/\1>/gi,"");
-  const best=[...h.matchAll(/<(article|main)[\s\S]*?<\/\1>/gi)].map(m=>m[0]).sort((a,b)=>b.length-a.length)[0];
-  if(best&&best.replace(/<[^>]+>/g,"").length>800)h=best;
-  h=h.replace(/<a\s[^>]*?href\s*=\s*["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi,(m,href,inner)=>{
-   const t=inner.replace(/<[^>]+>/g,"").replace(/\s+/g," ").trim();let u;
-   try{u=new URL(href.replace(/&amp;/g,"&"),cur).href}catch{return t}
-   return t&&/^https?:/.test(u)?"["+t+"]("+u+")":t});
+  const m=h.match(/<article[\s\S]*?<\/article>/i)||h.match(/<main[\s\S]*?<\/main>/i);if(m)h=m[0];
   const text=dec(h.replace(/<\/(p|div|h[1-6]|li|tr|section|blockquote)>|<br\s*\/?>/gi,"\n").replace(/<[^>]+>/g,"")).replace(/[ \t]+/g," ").replace(/\n\s*\n+/g,"\n\n").trim().slice(0,60000);
   return json(200,{title,text})
  }catch(err){return json(502,{error:"Could not fetch the page ("+(err.name==="AbortError"?"timed out":err.message)+"). Paste the text instead."})}};
