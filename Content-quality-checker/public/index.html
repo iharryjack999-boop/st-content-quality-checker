@@ -268,7 +268,7 @@ go.onclick=async()=>{
   if(!useUrl&&words(t)<100){st.textContent="Paste at least 100 words to check.";return}
   go.disabled=true;st.textContent="";
   try{
-    if(useUrl){loading("Reading the page…");const x=await api("extract",{url:pageUrl});t=x.text;txt.value=t;$("wc").textContent=words(t)+" words";st.textContent="Read "+words(t).toLocaleString()+" words from the page.";if(words(t)<100)throw new Error("Could not read enough text from that page. Switch to Paste text and add it manually.")}
+    if(useUrl){loading("Reading the page…");const x=await api("extract",{url:pageUrl});t=x.text;txt.value=t;$("wc").textContent=words(t)+" words";st.textContent="Read "+words(t).toLocaleString()+" words from the page.";if(words(t)<100)throw new Error("Only "+words(t)+" words could be read from that page. It may load its text with JavaScript or block automated readers. Switch to Paste text and add the article manually.")}
     loading("Reviewing your content…");ctx={text:t,kw};
     const [a,u]=await Promise.allSettled([api("analyze",{text:t,keyword:kw}),api("uniqueness",{text:t,keyword:kw,selfUrl:useUrl?pageUrl:""})]);
     if(a.status!=="fulfilled")throw a.reason;
