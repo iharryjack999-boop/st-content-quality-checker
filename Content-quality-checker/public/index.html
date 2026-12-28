@@ -27,6 +27,7 @@ h1,h2,h3,.brand b{font-family:"Bricolage Grotesque","Instrument Sans",system-ui,
 .seg button.on{background:#fff;color:var(--rail)}
 .rail textarea,.rail input{width:100%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);color:#fff;border-radius:10px;padding:11px 12px;font:inherit}
 .rail textarea{min-height:230px;resize:vertical}
+.rail select{width:100%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);color:#fff;border-radius:10px;padding:11px 12px;font:inherit}.rail option{color:#15213B}
 .rail ::placeholder{color:#8795B8}
 .rail label{display:block;margin:16px 0 6px;font-weight:500;color:#D5DDF0}
 .opt{color:#8795B8;font-weight:400}
@@ -88,6 +89,7 @@ main{padding:34px clamp(18px,4vw,48px) 70px;max-width:980px;width:100%}
 .rl{font-weight:600;font-size:13px;color:var(--blue);margin-bottom:4px}
 .rt{white-space:pre-wrap;overflow-wrap:anywhere}
 .sm{padding:4px 12px;font-size:13px;margin-top:8px}
+details.card summary{cursor:pointer;font-weight:600}details.card pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:380px;overflow:auto;margin:12px 0 0;font:13px/1.5 ui-monospace,Consolas,monospace;color:var(--mute)}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
 .shr{margin-top:0}.shr .btns{margin-top:12px}
 .shared .rail{display:none}.shared .layout{grid-template-columns:1fr}.shared main{margin:0 auto}
@@ -109,9 +111,13 @@ main{padding:34px clamp(18px,4vw,48px) 70px;max-width:980px;width:100%}
   <div id="boxUrl" hidden><input id="url" type="url" aria-label="Page URL" placeholder="https://example.com/your-page"><p class="hint">We read the public page and check its main text. Pages behind a login can't be read.</p></div>
   <label for="kw">Focus keyword <span class="opt">(optional)</span></label>
   <input id="kw" placeholder="e.g. dissertation help">
+  <label for="lang">English variant</label>
+  <select id="lang"><option value="en-GB">British English</option><option value="en-AU">Australian English</option><option value="en-US">American English</option></select>
   <button id="go" class="cta">Check content</button>
   <div class="meta" id="wc">0 words</div>
   <div id="status" role="status"></div>
+  <div class="meta" style="margin-top:14px">Grammar is checked with <a href="https://languagetool.org" target="_blank" rel="noopener" style="color:#AEBFFF">LanguageTool</a>, which receives your text.</div>
+  <div class="meta" id="ver" style="margin-top:22px"></div>
 </aside>
 <main>
   <div id="out" aria-live="polite">
@@ -136,7 +142,9 @@ const $=id=>document.getElementById(id);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const words=s=>(s.trim().match(/\S+/g)||[]).length;
 const txt=$("txt"),out=$("out"),st=$("status"),go=$("go");
+const APP_VERSION="2026-12-26.4";
 let mode="text",ctx={text:"",kw:""};
+fetch("/.netlify/functions/version").then(r=>r.ok?r.json():Promise.reject()).then(d=>{const ok=d.version===APP_VERSION;$("ver").textContent=ok?"Version "+APP_VERSION:"Out of date: page "+APP_VERSION+", functions "+d.version+". Upload the netlify folder again.";if(!ok)$("ver").style.color="#F6C26B"}).catch(()=>{$("ver").textContent="Functions not found or out of date. Upload the netlify folder again.";$("ver").style.color="#F6C26B"});
 function setMode(m){mode=m;$("tabText").className=m==="text"?"on":"";$("tabUrl").className=m==="url"?"on":"";$("boxText").hidden=m!=="text";$("boxUrl").hidden=m!=="url";$("wc").hidden=m!=="text"}
 $("tabText").onclick=()=>setMode("text");$("tabUrl").onclick=()=>setMode("url");
 txt.addEventListener("paste",e=>{
@@ -210,7 +218,9 @@ function render(res,sources,note){
     if(!iss.length&&x.score!=null)card.appendChild(el("div","ok","No issues found."));
     iss.forEach(s=>{const d=el("div","issue");d.appendChild(el("div","p",s.problem));if(s.excerpt)d.appendChild(el("q",null,"“"+s.excerpt+"”"));const f=el("div","fix");f.appendChild(el("b",null,"Fix"));f.appendChild(el("span",null,s.fix||""));d.appendChild(f);if(!shared)d.appendChild(fixer(s,x.n));card.appendChild(d)});
     out.appendChild(card)});
-  out.appendChild(el("p","note","Scores are an AI-assisted estimate. Uniqueness compares your content's information and angle with related pages found through web search. It is not a copy-paste or plagiarism scan."));
+  if(!shared&&ctx.text){const d=el("details","card");d.appendChild(el("summary",null,"Text that was checked ("+words(ctx.text).toLocaleString()+" words)"));d.appendChild(el("pre",null,ctx.text));out.appendChild(d)}
+  const fn=el("p","note","Scores are an AI-assisted estimate. Uniqueness compares your content's information and angle with related pages found through web search. It is not a copy-paste or plagiarism scan. Grammar and spelling checks use ");
+  const lta=el("a",null,"LanguageTool");lta.href="https://languagetool.org";lta.target="_blank";lta.rel="noopener";fn.appendChild(lta);fn.appendChild(document.createTextNode("."));out.appendChild(fn);
 }
 
 let shared=false,sharedDate="";
@@ -276,6 +286,43 @@ async function apiRetry(n,b,onRetry){
     catch(e){last=e;if(e.retryable===false||i===3)break;
       if(onRetry)onRetry(i+1);await sleep(Math.max(1200*i,(e.retryAfter||0)*1000+300))}}
   throw last}
+// ---- LanguageTool grammar check. It runs in the visitor's own browser, so LanguageTool's per-IP limits apply to each person, not to one shared server.
+const LT_URL="https://api.languagetool.org/v2/check";
+const plainForLT=t=>t.replace(/^#{1,6} /gm,"").replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,"$1");
+function chunksOf(t,max=15000){
+  const lines=[];t.split("\n").forEach(l=>{while(l.length>max){let k=l.lastIndexOf(" ",max);if(k<1)k=max;lines.push(l.slice(0,k));l=l.slice(k+1)}lines.push(l)});
+  const out=[];let cur="";for(const l of lines){if(cur&&cur.length+l.length+1>max){out.push(cur);cur=""}cur+=l+"\n"}
+  if(cur.trim())out.push(cur);return out}
+function sentenceAround(ch,off){let a=off;while(a>0&&!/[.!?\n]/.test(ch[a-1]))a--;let b=off;while(b<ch.length&&!/[.!?\n]/.test(ch[b]))b++;return ch.slice(a,Math.min(b+1,ch.length)).trim().slice(0,200)}
+async function checkGrammar(text,lang){
+  const plain=plainForLT(text),W=words(plain),freq={};
+  (plain.toLowerCase().match(/[a-z']+/g)||[]).forEach(w=>freq[w]=(freq[w]||0)+1);
+  const all=[];let base=0;
+  for(const ch of chunksOf(plain)){
+    const r=await fetch(LT_URL,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded",Accept:"application/json"},
+      body:new URLSearchParams({text:ch,language:lang||"en-GB",disabledRules:"PUNCTUATION_PARAGRAPH_END,WHITESPACE_RULE,EN_QUOTES,DASH_RULE",disabledCategories:"TYPOGRAPHY,STYLE"})});
+    if(!r.ok)throw new Error("LanguageTool "+r.status);
+    const d=await r.json();
+    for(const m of d.matches||[]){
+      const word=ch.substr(m.offset,m.length),cat=(m.rule&&m.rule.category&&m.rule.category.id)||"";
+      if(cat==="TYPOS"){ // skip names, brands, acronyms and terms the writer uses repeatedly
+        const prev=ch.slice(Math.max(0,m.offset-4),m.offset).replace(/\s+$/,"").slice(-1),mid=prev&&!/[.!?]/.test(prev);
+        if(/\d|[\/@]/.test(word)||/^[A-Z]{2,}/.test(word)||(/^[A-Z]/.test(word)&&mid)||(freq[word.toLowerCase()]||0)>=3)continue}
+      const rep=(m.replacements||[])[0];
+      all.push({id:(m.rule&&m.rule.id)||"x",msg:m.shortMessage||m.message,full:m.message,word,rep:rep&&rep.value,sentence:sentenceAround(ch,m.offset),pos:base+m.offset})}
+    base+=ch.length}
+  const groups={};all.forEach(m=>(groups[m.id]=groups[m.id]||[]).push(m));
+  const issues=Object.values(groups).sort((a,b)=>b.length-a.length||a[0].pos-b[0].pos).slice(0,6).map(g=>{const m=g[0];
+    return{problem:m.msg+(g.length>1?" ("+g.length+" times)":""),excerpt:m.sentence,fix:m.rep?"Change “"+m.word+"” to “"+m.rep+"”.":m.full}});
+  const per100=all.length*100/Math.max(W,1);
+  return{score:Math.max(0,Math.round(100-15*per100)),count:all.length,issues,
+    summary:all.length?"LanguageTool found "+all.length+" possible grammar, spelling or punctuation issue"+(all.length>1?"s":"")+" in "+W.toLocaleString()+" words ("+per100.toFixed(1)+" per 100 words).":"LanguageTool found no grammar, spelling or punctuation issues."}}
+function mergeGrammar(res,lt){
+  const ai=res.categories.grammar||null;
+  if(!lt){if(ai)ai.summary=((ai.summary||"")+" LanguageTool could not be reached, so this is an AI-only assessment.").trim();return}
+  const a=ai&&typeof ai.score==="number"?ai.score:null;
+  res.categories.grammar={score:a==null?lt.score:Math.round(0.75*lt.score+0.25*a),summary:lt.summary+" Awkward phrasing and consistency were also reviewed by AI.",issues:[...lt.issues,...((ai&&ai.issues)||[]).slice(0,2)]}}
+
 const retryMsg=i=>{st.textContent="This is taking longer than usual. Trying again ("+i+" of 3)…"};
 go.onclick=async()=>{
   let t=txt.value.trim();const pageUrl=$("url").value.trim(),kw=$("kw").value.trim(),useUrl=mode==="url";
@@ -285,9 +332,10 @@ go.onclick=async()=>{
   try{
     if(useUrl){loading("Reading the page…");const x=await apiRetry("extract",{url:pageUrl},retryMsg);t=x.text;txt.value=t;$("wc").textContent=words(t)+" words";st.textContent="Read "+words(t).toLocaleString()+" words from the page.";if(words(t)<100)throw new Error("Only "+words(t)+" words could be read from that page. It may load its text with JavaScript or block automated readers. Switch to Paste text and add the article manually.")}
     loading("Reviewing your content…");ctx={text:t,kw};
-    const [a,u]=await Promise.allSettled([apiRetry("analyze",{text:t,keyword:kw},retryMsg),apiRetry("uniqueness",{text:t,keyword:kw,selfUrl:useUrl?pageUrl:""},retryMsg)]);
+    const [a,u,g]=await Promise.allSettled([apiRetry("analyze",{text:t,keyword:kw},retryMsg),apiRetry("uniqueness",{text:t,keyword:kw,selfUrl:useUrl?pageUrl:""},retryMsg),checkGrammar(t,$("lang").value)]);
     if(a.status!=="fulfilled")throw a.reason;
     const res=a.value;res.categories=res.categories||{};let src=[];
+    mergeGrammar(res,g.status==="fulfilled"?g.value:null);
     if(u.status==="fulfilled"&&typeof u.value.score==="number"){res.categories.uniqueness={score:u.value.score,summary:u.value.summary,issues:u.value.issues||[]};src=u.value.sources||[]}
     else res.categories.uniqueness={score:null,summary:(u.value&&u.value.summary)||"Online comparison could not be run ("+((u.reason&&u.reason.message)||"search unavailable")+").",issues:[]};
     render(res,src);st.textContent=useUrl?"Read "+words(t).toLocaleString()+" words from the page.":"";

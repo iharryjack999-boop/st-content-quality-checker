@@ -2,18 +2,28 @@ const{json,body,timeout,blocked}=require("../lib/util");
 const dec=s=>s.replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#0?39;|&rsquo;|&lsquo;/g,"'").replace(/&#x([0-9a-f]+);/gi,(m,n)=>String.fromCharCode(parseInt(n,16))).replace(/&#(\d+);/g,(m,n)=>String.fromCharCode(n));
 const words=t=>String(t).toLowerCase().match(/[a-z0-9]{3,}/g)||[];
 // Typical site-wide footer headings (checked only after the FAQ section or after half of the page)
-const FOOT=/^(#{1,6} )?(quick links|our services|useful links|important links|follow us|contact us|get in touch|subscribe to|newsletter|related (posts|articles|blogs?|reads?)|you (may|might) also like|recommended (reads|posts|articles)|latest (posts|blogs?|articles)|share (this|on)|©|copyright|all rights reserved|privacy policy|terms (of|and) (service|use|conditions))/i;
+const FOOT=/^(#{1,6} )?(quick links|our services|get free consultancy|check (ai|your paper)|got stuck|need help with|latest (posts|blogs?|articles|news)|place your order|useful links|important links|follow us|contact us|get in touch|subscribe to|newsletter|related (posts|articles|blogs?|reads?)|you (may|might) also like|recommended (reads|posts|articles)|latest (posts|blogs?|articles)|share (this|on)|©|copyright|all rights reserved|privacy policy|terms (of|and) (service|use|conditions))/i;
+const NOISE=/^(share( this)?( post| article)?:?|was this (article|post) helpful\??|follow:?|table of contents|\W*yes\W*no\W*)\W*$/i;
+const nwords=l=>l.split(/\s+/).filter(Boolean).length;
+const linkish=l=>!l||/^\[.*\]\(.*\)$/.test(l)||nwords(l)<7;
 function tidy(text,title){
- let lines=text.split("\n").map(l=>l.trim()).map(l=>/^#{1,6} /.test(l)?l.replace(/\s*[+\u2212\u2013\u25BE\u25B8\u203A\u00BB]+$/,""):l);
+ let lines=text.split("\n").map(l=>l.trim()).map(l=>{
+  if(/^#{1,6} /.test(l))return l.replace(/\s*[+\u2212\u2013\u25BE\u25B8\u203A\u00BB]+$/,"");
+  // accordion or contents titles ending in a +/- icon (for example "Wrap Up+") are section headings
+  if(!l.startsWith("[")&&nwords(l)>=2&&nwords(l)<=14&&/[+\u2212]$/.test(l)&&!/\d\+$/.test(l)&&!/[.!]\s*[+\u2212]$/.test(l))return "## "+l.slice(0,-1).trim();
+  return l}).filter(l=>!NOISE.test(l.replace(/^#{1,6} /,"")));
  // Start at the article's own title: the H1 that matches the page title. This drops site-wide hero banners above it.
  const tw=new Set(words(title));let start=-1,top=0;
  lines.forEach((l,i)=>{const m=l.match(/^# (.+)/);if(!m)return;const w=words(m[1]);if(w.length<3)return;const sc=w.filter(x=>tw.has(x)).length/w.length;if(sc>top&&sc>=0.6){top=sc;start=i}});
  if(start>0)lines=lines.slice(start);
- // End before site-wide footer blocks. If there is an FAQ section, its content is kept.
+ // End before site-wide footer blocks (latest posts, calls to action, link lists, copyright). FAQ content is kept.
  let faq=-1;lines.forEach((l,i)=>{if(/^#{1,6} .*(faq|frequently asked)/i.test(l))faq=i});
- const total=lines.join(" ").split(/\s+/).length;
- for(let i=Math.max(Math.floor(lines.length/2),faq+1);i<lines.length;i++){
-  if(lines[i].split(/\s+/).length<=8&&FOOT.test(lines[i])&&lines.slice(i).join(" ").split(/\s+/).length<=Math.max(80,0.25*total)){lines=lines.slice(0,i);break}}
+ const total=nwords(lines.join(" "));let before=0;
+ for(let i=0;i<lines.length;i++){
+  if(i>faq&&before>=120&&nwords(lines[i])<=8&&FOOT.test(lines[i])){
+   const rest=lines.slice(i),ne=rest.filter(Boolean);
+   if(nwords(rest.join(" "))<=Math.max(80,0.25*total)||(ne.length>=4&&ne.filter(linkish).length/ne.length>=0.7)){lines=lines.slice(0,i);break}}
+  before+=nwords(lines[i])}
  return lines.join("\n").replace(/\n{3,}/g,"\n\n").trim()}
 const wc=t=>(String(t).match(/\S+/g)||[]).length;
 const clean=h=>h.replace(/<head[\s\S]*?<\/head>/i,"").replace(/<!--[\s\S]*?-->/g,"").replace(/<(script|style|noscript|svg|nav|header|footer|aside|form|iframe)[\s\S]*?<\/\1>/gi,"");

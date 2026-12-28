@@ -20,7 +20,7 @@ Functions need a real deploy, so use one of these (drag-and-drop may skip the fu
 Keys stay on the server inside the functions; they are never sent to the browser.
 
 ## Notes
-- Analysis calls take longer than Netlify's default 10 s synchronous function limit on some plans. If you see timeouts, raise the function timeout in Netlify settings (limits depend on your plan) or use a faster model.
+- Each function works inside a 24 second budget (Netlify's documented limit is 30 to 60 seconds), and the page retries by itself up to 3 times if the AI is slow, rate limited or returns a broken reply. Set `FN_BUDGET_MS` to change the budget.
 - Small models (around 7B) may return weaker scores or invalid JSON. A larger model gives better results.
 - Uniqueness finds related pages online (via Tavily or Serper) and asks the AI how much new information and angle your content adds compared with them. It is not a copy-paste scan. It needs a search key and the AI variables.
 - URL fetching blocks localhost and private network addresses. Pages that need login or render content with JavaScript may return little text; paste the text instead.
@@ -31,5 +31,6 @@ Keys stay on the server inside the functions; they are never sent to the browser
 - `netlify/functions/analyze.js` AI scoring for 7 checks
 - `netlify/functions/fix.js` writes the "Do it for me" rewrite for an issue
 - `netlify/functions/share.mjs` and `report.mjs` save and load shared reports (Netlify Blobs) for short links like /r/AbC123xYz9
+- `netlify/functions/version.js` lets the page confirm the functions are up to date (shown at the bottom of the left panel)
 - `netlify/functions/uniqueness.js` online uniqueness check
 - `netlify/lib/util.js` shared helpers
