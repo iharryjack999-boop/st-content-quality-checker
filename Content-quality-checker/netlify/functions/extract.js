@@ -2,7 +2,7 @@ const{json,body,timeout,blocked}=require("../lib/util");
 const dec=s=>s.replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#0?39;|&rsquo;|&lsquo;/g,"'").replace(/&#x([0-9a-f]+);/gi,(m,n)=>String.fromCharCode(parseInt(n,16))).replace(/&#(\d+);/g,(m,n)=>String.fromCharCode(n));
 const words=t=>String(t).toLowerCase().match(/[a-z0-9]{3,}/g)||[];
 // Typical site-wide footer headings (checked only after the FAQ section or after half of the page)
-const FOOT=/^(#{1,6} )?(quick links|our services|get free consultancy|check (ai|your paper)|got stuck|need help with|latest (posts|blogs?|articles|news)|place your order|useful links|important links|follow us|contact us|get in touch|subscribe to|newsletter|related (posts|articles|blogs?|reads?)|you (may|might) also like|recommended (reads|posts|articles)|latest (posts|blogs?|articles)|share (this|on)|©|copyright|all rights reserved|privacy policy|terms (of|and) (service|use|conditions))/i;
+const FOOT=/^(#{1,6} )?(previous (article|post|blog|story)|next (article|post|blog|story)|older posts|newer posts|leave a (comment|reply)|back to (the )?(blog|top)|quick links|our services|get free consultancy|check (ai|your paper)|got stuck|need help with|latest (posts|blogs?|articles|news)|place your order|useful links|important links|follow us|contact us|get in touch|subscribe to|newsletter|related (posts|articles|blogs?|reads?)|you (may|might) also like|recommended (reads|posts|articles)|latest (posts|blogs?|articles)|share (this|on)|©|copyright|all rights reserved|privacy policy|terms (of|and) (service|use|conditions))/i;
 const NOISE=/^(share( this)?( post| article)?:?|was this (article|post) helpful\??|follow:?|table of contents|\W*yes\W*no\W*)\W*$/i;
 const nwords=l=>l.split(/\s+/).filter(Boolean).length;
 const linkish=l=>!l||/^\[.*\]\(.*\)$/.test(l)||nwords(l)<7;
@@ -20,7 +20,8 @@ function tidy(text,title){
  let faq=-1;lines.forEach((l,i)=>{if(/^#{1,6} .*(faq|frequently asked)/i.test(l))faq=i});
  const total=nwords(lines.join(" "));let before=0;
  for(let i=0;i<lines.length;i++){
-  if(i>faq&&before>=120&&nwords(lines[i])<=8&&FOOT.test(lines[i])){
+  const pl=lines[i].replace(/\[([^\]]*)\]\([^)]*\)/g,"$1");
+  if(i>faq&&before>=120&&nwords(pl)<=8&&FOOT.test(pl)){
    const rest=lines.slice(i),ne=rest.filter(Boolean);
    if(nwords(rest.join(" "))<=Math.max(80,0.25*total)||(ne.length>=4&&ne.filter(linkish).length/ne.length>=0.7)){lines=lines.slice(0,i);break}}
   before+=nwords(lines[i])}
