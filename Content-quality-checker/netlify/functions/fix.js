@@ -1,5 +1,6 @@
 const{json,body,timeout,deadline,fail}=require("../lib/util");
 const{parseLoose}=require("../lib/json");
+const gate=require("../lib/gate");
 const URLRE=/(?:https?:\/\/|www\.)[^\s)\]"'<>]+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\/[^\s)\]"'<>]*/gi;
 const norm=u=>u.toLowerCase().replace(/^https?:\/\//,"").replace(/^www\./,"").replace(/[.,;:!?)\]]+$/,"").replace(/\/$/,"");
 async function ask(p,left,tries=2){
@@ -25,6 +26,7 @@ exports.handler=async e=>{
  if(!AI_API_KEY||!AI_BASE_URL||!AI_MODEL)return json(500,{error:"AI is not configured. Set AI_API_KEY, AI_BASE_URL and AI_MODEL in Netlify."});
  const problem=String(b.problem||"").slice(0,300),excerpt=String(b.excerpt||"").slice(0,1500),fix=String(b.fix||"").slice(0,600),cat=String(b.category||"").slice(0,60),kw=String(b.keyword||"").slice(0,120),full=String(b.text||"").slice(0,80000);
  if(!problem&&!fix)return json(400,{error:"Nothing to fix."});
+ const gt=await gate.begin(e,{kind:"fix"});if(gt.stop)return gt.stop;
  const ix=excerpt?full.indexOf(excerpt.slice(0,40)):-1,s0=ix>2000?ix-2000:0,ctx=full.slice(s0,s0+5000);
  const allowed=new Set(((full+" "+excerpt).match(URLRE)||[]).map(norm));
  let found=[];
@@ -40,5 +42,6 @@ exports.handler=async e=>{
   const clean=t=>t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,(m,x,u)=>allowed.has(norm(u))?m:x+" [paste the real URL here]").replace(URLRE,u=>allowed.has(norm(u))?u:"[paste the real URL here]"+((u.match(/[.,;:!?]+$/)||[""])[0]));
   r=clean(r);ex=clean(ex);
   if(found.some(f=>r.includes(f.url)))ex=(ex+" Open the cited source and check it says what the text claims before publishing.").trim();
-  return json(200,{revised:r,explanation:ex})
+  const quota=await gt.commit(null);
+  return json(200,{revised:r,explanation:ex,quota})
  }catch(err){return fail(err,"Could not write the fix: ")}};

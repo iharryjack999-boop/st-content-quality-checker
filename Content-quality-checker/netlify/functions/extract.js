@@ -48,6 +48,7 @@ function embedded(raw){
  for(const m of raw.matchAll(/<script[^>]*(?:application\/ld\+json|__NEXT_DATA__|application\/json)[^>]*>([\s\S]*?)<\/script>/gi)){try{walk(JSON.parse(m[1]))}catch{}}
  return best}
 exports.handler=async e=>{
+ const gt=await require("../lib/gate").begin(e,{kind:"free"});if(gt.stop)return gt.stop;
  const{url}=body(e);let u;
  try{u=new URL(url);if(!/^https?:$/.test(u.protocol)||blocked(u.hostname))throw 0}catch{return json(400,{error:"Enter a valid public http(s) URL."})}
  try{

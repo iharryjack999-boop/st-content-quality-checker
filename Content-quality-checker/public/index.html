@@ -92,6 +92,11 @@ main{padding:34px clamp(18px,4vw,48px) 70px;max-width:980px;width:100%}
 .rt{white-space:pre-wrap;overflow-wrap:anywhere}
 .sm{padding:4px 12px;font-size:13px;margin-top:8px}
 details.card summary{cursor:pointer;font-weight:600}details.card pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:380px;overflow:auto;margin:12px 0 0;font:13px/1.5 ui-monospace,Consolas,monospace;color:var(--mute)}
+.rail .alt{margin-top:10px;width:100%;background:transparent;border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:10px;padding:11px;font:inherit;font-weight:600;cursor:pointer}.rail .alt:hover{background:rgba(255,255,255,.08)}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);max-width:520px;width:calc(100% - 32px);padding:24px}dialog::backdrop{background:rgba(10,18,40,.55)}dialog h2{margin:0 0 8px}dialog ol{padding-left:20px;color:var(--mute)}
+.docbtn{display:block;text-align:center;text-decoration:none;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:11px 14px;margin:8px 0;font-weight:600}.docbtn.p{background:var(--blue);border-color:var(--blue);color:#fff}
+.acct{margin:0 0 16px}.acct .alt{margin-top:0}.who{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:#C3CDE6}.lnk{background:none;border:0;color:#AEBFFF;cursor:pointer;font:inherit;text-decoration:underline;padding:0;white-space:nowrap}
+.recent a{display:block;color:#AEBFFF;margin-top:4px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
 .shr{margin-top:0}.shr .btns{margin-top:12px}
 .shared .rail{display:none}.shared .layout{grid-template-columns:1fr}.shared main{margin:0 auto}
@@ -101,6 +106,8 @@ details.card summary{cursor:pointer;font-weight:600}details.card pre{white-space
 @media (max-width:960px){.layout{grid-template-columns:1fr}.rail{position:static;height:auto}.hero{grid-template-columns:1fr;justify-items:center;text-align:center}.ov{grid-template-columns:1fr;text-align:left;width:100%}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto}}
 </style>
+<script src="https://accounts.google.com/gsi/client" async defer onload="window.tryInitGoogle&&window.tryInitGoogle()"></script>
+<script src="https://apis.google.com/js/api.js" async defer></script>
 </head>
 <body>
 <div class="layout">
@@ -108,6 +115,7 @@ details.card summary{cursor:pointer;font-weight:600}details.card pre{white-space
   <div class="brand"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span><b>Content Quality Checker</b></div>
   <h1>Review a piece before it goes live</h1>
   <p class="lede">Get a score for value, originality, grammar, trust and more, with a fix for every issue.</p>
+  <div id="acct" class="acct" hidden><button id="signin" class="alt">Sign in with Google</button><div id="who" class="who" hidden><span id="whoText"></span><button id="signout" class="lnk">Sign out</button></div></div>
   <div class="seg" role="tablist"><button id="tabText" class="on" role="tab">Paste text</button><button id="tabUrl" role="tab">Page URL</button><button id="tabBulk" role="tab">Bulk URLs</button></div>
   <div id="boxText"><textarea id="txt" aria-label="Content" placeholder="Paste your article or page copy here (at least 100 words)"></textarea><p class="hint">Links are kept when you paste from Google Docs or Word.</p></div>
   <div id="boxUrl" hidden><input id="url" type="url" aria-label="Page URL" placeholder="https://example.com/your-page"><p class="hint">We read the public page and check its main text. Pages behind a login can't be read.</p></div>
@@ -119,9 +127,13 @@ details.card summary{cursor:pointer;font-weight:600}details.card pre{white-space
   <button id="go" class="cta">Check content</button>
   <div class="meta" id="wc">0 words</div>
   <div id="status" role="status"></div>
+  <button id="docsBtn" class="alt">Connect to Google Docs</button>
+  <div id="recent" class="meta recent"></div>
   <div class="meta" style="margin-top:14px">Grammar is checked with <a href="https://languagetool.org" target="_blank" rel="noopener" style="color:#AEBFFF">LanguageTool</a>, which receives your text.</div>
+  <div class="meta" style="margin-top:10px"><a href="/privacy.html" style="color:#AEBFFF">Privacy</a> &middot; <a href="/terms.html" style="color:#AEBFFF">Terms</a></div>
   <div class="meta" id="ver" style="margin-top:22px"></div>
 </aside>
+
 <main>
   <div id="out" aria-live="polite">
     <div class="empty"><h2>Your report will appear here</h2><div>Paste text or a page URL, then choose Check content.</div>
@@ -145,7 +157,9 @@ const $=id=>document.getElementById(id);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const words=s=>(s.trim().match(/\S+/g)||[]).length;
 const txt=$("txt"),out=$("out"),st=$("status"),go=$("go");
-const APP_VERSION="2026-12-26.6";
+const APP_VERSION="2026-12-29.1";
+let CFG={googleClientId:"",googleApiKey:"",googleAppId:"",limits:{}};
+fetch("/.netlify/functions/config").then(r=>r.json()).then(d=>{CFG=d;if(window.tryInitGoogle)window.tryInitGoogle()}).catch(()=>{});
 let mode="text",ctx={text:"",kw:""};
 fetch("/.netlify/functions/version").then(r=>r.ok?r.json():Promise.reject()).then(d=>{const ok=d.version===APP_VERSION;$("ver").textContent=ok?"Version "+APP_VERSION:"Out of date: page "+APP_VERSION+", functions "+d.version+". Upload the netlify folder again.";if(!ok)$("ver").style.color="#F6C26B"}).catch(()=>{$("ver").textContent="Functions not found or out of date. Upload the netlify folder again.";$("ver").style.color="#F6C26B"});
 function setMode(m){mode=m;$("tabText").className=m==="text"?"on":"";$("tabUrl").className=m==="url"?"on":"";$("tabBulk").className=m==="bulk"?"on":"";$("boxText").hidden=m!=="text";$("boxUrl").hidden=m!=="url";$("boxBulk").hidden=m!=="bulk";$("wc").hidden=m!=="text";go.textContent=m==="bulk"?"Check all URLs":"Check content"}
@@ -264,21 +278,141 @@ async function copyRich(t){
   catch{await navigator.clipboard.writeText(plain)}}
 function fixer(s,cat){
   const w=el("div","dw"),b=el("button","do","Do it for me"),res=el("div","res");res.hidden=true;
-  b.onclick=async()=>{b.disabled=true;b.textContent="Writing…";res.hidden=true;
-    try{const r=await apiRetry("fix",{problem:s.problem,excerpt:s.excerpt||"",fix:s.fix||"",category:cat,text:ctx.text,keyword:ctx.kw},()=>{b.textContent="Retrying…"});
-      res.textContent="";res.appendChild(el("div","rl",s.excerpt?"Suggested rewrite":"Suggested text"));const rt=el("div","rt");rt.appendChild(rich(r.revised));res.appendChild(rt);
+  b.onclick=async()=>{b.disabled=true;b.textContent="Writing…";res.hidden=true;let done=false;
+    try{
+      if(needSignIn())await signIn();
+      const exact=!!(s.lt&&s.lt.rep&&s.lt.word&&String(s.excerpt||"").includes(s.lt.word));
+      const r=exact?{revised:s.excerpt.replace(s.lt.word,s.lt.rep),explanation:"Exact correction from LanguageTool, so no AI credits were used."}
+        :await apiRetry("fix",{problem:s.problem,excerpt:s.excerpt||"",fix:s.fix||"",category:cat,text:ctx.text,keyword:ctx.kw},()=>{b.textContent="Retrying…"});
+      let applied=null;
+      if(ctx.doc){b.textContent="Changing your document…";applied=await docEdit(ctx.doc,s.excerpt||"",r.revised,exact?s.lt:null)}
+      done=!!(applied&&applied.ok);
+      res.textContent="";res.appendChild(el("div","rl",done?"Changed in your Google document":(s.excerpt?"Suggested rewrite":"Suggested text")));
+      const rt=el("div","rt");rt.appendChild(rich(r.revised));res.appendChild(rt);
+      if(applied)res.appendChild(el("div","note",applied.message));
       if(r.explanation)res.appendChild(el("div","note",r.explanation));
       const cb=el("button","ghost sm","Copy");cb.onclick=async()=>{try{await copyRich(r.revised);cb.textContent="Copied"}catch{cb.textContent="Copy failed"}setTimeout(()=>cb.textContent="Copy",1600)};res.appendChild(cb)
     }catch(e){res.textContent="";res.appendChild(el("div","note",e.message))}
-    res.hidden=false;b.disabled=false;b.textContent="Try another version"};
+    res.hidden=false;b.disabled=done;b.textContent=done?"Done ✓":"Try another version"};
   w.appendChild(b);w.appendChild(res);return w}
 function loading(msg){out.textContent="";const c=el("div","card");c.appendChild(el("h2",null,msg));c.appendChild(el("p","note","This usually takes 10 to 30 seconds."));[100,92,78,60].forEach(w=>{const s=el("div","sk");s.style.width=w+"%";c.appendChild(s)});out.appendChild(c)}
 
-const api=async(n,b)=>{let r;
-  try{r=await fetch("/.netlify/functions/"+n,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)})}
+// ---- Google sign-in, Google Docs reading and editing (no install, no Marketplace)
+const NOT_FOUND="Could not find that text in the document. It may have been edited already. Check the document again.";
+const DOCRE=/docs\.google\.com\/document\/d\/([\w-]+)/;
+let TOKEN="",TOKEN_EXP=0,USER=null,QUOTA=null,tokenClient=null,pend=null,lastDocId=null;
+try{const s0=JSON.parse(sessionStorage.getItem("gt")||"null");if(s0&&s0.e>Date.now()+60000){TOKEN=s0.t;TOKEN_EXP=s0.e}}catch{}
+const tokenOk=()=>!!TOKEN&&Date.now()<TOKEN_EXP-60000;
+const needSignIn=()=>!!CFG.googleClientId&&!tokenOk();
+function tryInitGoogle(){
+  if(!CFG.googleClientId){paintAcct();return}
+  if(tokenClient||!window.google||!google.accounts||!google.accounts.oauth2){paintAcct();return}
+  tokenClient=google.accounts.oauth2.initTokenClient({client_id:CFG.googleClientId,scope:"openid email profile https://www.googleapis.com/auth/drive.file",
+    callback:r=>{const p=pend;pend=null;if(!p)return;
+      if(r.error||!r.access_token)return p.bad(new Error(r.error==="access_denied"?"Sign-in was cancelled.":(r.error_description||r.error||"Sign-in failed.")));
+      TOKEN=r.access_token;TOKEN_EXP=Date.now()+(+r.expires_in||3600)*1000;try{sessionStorage.setItem("gt",JSON.stringify({t:TOKEN,e:TOKEN_EXP}))}catch{}p.ok(TOKEN)},
+    error_callback:()=>{const p=pend;pend=null;if(p)p.bad(new Error("The Google sign-in window was closed or blocked. Allow pop-ups for this site and try again."))}});
+  paintAcct();if(tokenOk())loadUser()}
+window.tryInitGoogle=tryInitGoogle;
+function getToken(){return new Promise((ok,bad)=>{
+  if(tokenOk())return ok(TOKEN);
+  if(!tokenClient)return bad(new Error(CFG.googleClientId?"Google sign-in is still loading. Please try again in a moment.":"Google sign-in is not set up on this site yet."));
+  pend={ok,bad};tokenClient.requestAccessToken({prompt:USER?"":"select_account"})})}
+async function loadUser(){try{const r=await fetch("https://www.googleapis.com/oauth2/v3/userinfo",{headers:{Authorization:"Bearer "+TOKEN}});if(r.ok){USER=await r.json();paintAcct()}}catch{}}
+async function signIn(){const t=await getToken();if(!USER)await loadUser();paintAcct();return t}
+function signOut(){TOKEN="";TOKEN_EXP=0;USER=null;QUOTA=null;try{sessionStorage.removeItem("gt")}catch{}paintAcct()}
+function paintAcct(){
+  const on=!!CFG.googleClientId;$("acct").hidden=!on;if(!on)return;
+  const ok=tokenOk();$("signin").hidden=ok;$("who").hidden=!ok;
+  if(ok){const q=QUOTA?(QUOTA.unlimited?"unlimited checks":QUOTA.checks+" checks left today"):(CFG.limits&&CFG.limits.checks?CFG.limits.checks+" checks a day":"");
+    $("whoText").textContent=(USER&&USER.email?USER.email:"Signed in")+(q?" · "+q:"")}}
+$("signin").onclick=async()=>{try{await signIn()}catch(e){st.textContent=e.message}};
+$("signout").onclick=signOut;
+
+// ---- Google Docs helpers (pure functions)
+function docToText(d){
+  const HN={TITLE:"# ",HEADING_1:"# ",HEADING_2:"## ",HEADING_3:"### ",HEADING_4:"#### ",HEADING_5:"##### ",HEADING_6:"###### "},lines=[];
+  const para=p=>{let out="";for(const e of p.elements||[]){const tr=e.textRun;if(!tr)continue;const s0=String(tr.content||"").replace(/\n$/,"").replace(/\u000b/g," "),u=tr.textStyle&&tr.textStyle.link&&tr.textStyle.link.url;out+=(u&&/^https?:/i.test(u)&&s0.trim())?"["+s0+"]("+u+")":s0}return out};
+  const walk=c=>{for(const el0 of c||[]){
+    if(el0.paragraph){const s0=para(el0.paragraph);if(s0.trim())lines.push((HN[el0.paragraph.paragraphStyle&&el0.paragraph.paragraphStyle.namedStyleType]||"")+s0)}
+    else if(el0.table)for(const row of el0.table.tableRows||[])for(const cell of row.tableCells||[])walk(cell.content)}};
+  walk(d.body&&d.body.content);return lines.join("\n")}
+function findRange(d,ex){ // first place where the text sits inside one paragraph, as document indexes
+  const w=ex.split(/\s+/).filter(Boolean);if(!w.length)return null;
+  const re=new RegExp(w.map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("\\s+"));let hit=null;
+  const walk=c=>{for(const el0 of c||[]){if(hit)return;
+    if(el0.paragraph){let text="";const map=[];
+      for(const e of el0.paragraph.elements||[]){if(!e.textRun)continue;map.push({off:text.length,idx:e.startIndex||0});text+=e.textRun.content}
+      const m=re.exec(text);
+      if(m){const at=o=>{for(let i=map.length-1;i>=0;i--)if(o>=map[i].off)return map[i].idx+(o-map[i].off);return 0};
+        hit={start:at(m.index),end:at(m.index+m[0].length-1)+1,text:m[0],idx:o=>at(m.index+o)}}}
+    else if(el0.table)for(const row of el0.table.tableRows||[])for(const cell of row.tableCells||[])walk(cell.content)}};
+  walk(d.body&&d.body.content);return hit}
+const plainEx=s=>String(s||"").replace(/\[([^\]]+)\]\([^)]*\)/g,"$1").replace(/^#{1,6}\s+/,"").trim();
+function parseLinks(r){const links=[],re=/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;let plain="",last=0,m;
+  while((m=re.exec(r))){plain+=r.slice(last,m.index);links.push({s:plain.length,e:plain.length+m[1].length,u:m[2]});plain+=m[1];last=re.lastIndex}
+  return{plain:plain+r.slice(last),links}}
+function buildEditRequests(d,excerpt,revised,lt){
+  const ex=plainEx(excerpt),p=parseLinks(String(revised||"").trim());
+  if(!p.plain)return{ok:false,message:"The suggestion was empty."};
+  if(/^remove this section\.?$/i.test(p.plain))return{ok:false,message:"This suggestion is to delete the section. Please remove it yourself in the document."};
+  const style=(a,l)=>[{updateTextStyle:{range:{startIndex:a,endIndex:a+p.plain.length},textStyle:{},fields:"link"}},...l.map(k=>({updateTextStyle:{range:{startIndex:a+k.s,endIndex:a+k.e},textStyle:{link:{url:k.u}},fields:"link"}}))];
+  if(!ex){const c=d.body.content,at=(c[c.length-1].endIndex||1)-1;
+    return{ok:true,requests:[{insertText:{location:{index:at},text:"\n"+p.plain}},...style(at+1,p.links)],message:"Added at the end of your document."}}
+  const h=findRange(d,ex);if(!h)return{ok:false,message:NOT_FOUND};
+  if(lt&&lt.word&&lt.rep){const i=h.text.indexOf(lt.word);
+    if(i<0)return{ok:false,message:"Could not find the word to change. It may have been edited already."};
+    const a=h.idx(i),b=h.idx(i+lt.word.length-1)+1;
+    return{ok:true,requests:[{deleteContentRange:{range:{startIndex:a,endIndex:b}}},{insertText:{location:{index:a},text:lt.rep}}],message:"Corrected in your Google document."}}
+  return{ok:true,requests:[{deleteContentRange:{range:{startIndex:h.start,endIndex:h.end}}},{insertText:{location:{index:h.start},text:p.plain}},...style(h.start,p.links)],message:"Changed in your Google document."}}
+// ---- end pure helpers
+
+const docsUrl=id=>"https://docs.googleapis.com/v1/documents/"+encodeURIComponent(id);
+async function docsGet(id){const t=await getToken();return fetch(docsUrl(id),{headers:{Authorization:"Bearer "+t}})}
+async function pickDoc(){
+  const t=await getToken();
+  if(!window.gapi)throw new Error("Google's document picker could not load. Check your connection and try again.");
+  await new Promise(r=>gapi.load("picker",r));
+  return new Promise(res=>{
+    const view=new google.picker.DocsView(google.picker.ViewId.DOCUMENTS).setMode(google.picker.DocsViewMode.LIST);
+    new google.picker.PickerBuilder().addView(view).setOAuthToken(t).setDeveloperKey(CFG.googleApiKey).setAppId(CFG.googleAppId).setTitle("Choose your Google document")
+      .setCallback(d=>{if(d.action==="picked")res(d.docs[0].id);else if(d.action==="cancel")res(null)}).build().setVisible(true)})}
+function rememberDoc(id,title){let a=[];try{a=JSON.parse(localStorage.getItem("docs")||"[]")}catch{}
+  a=[{id,title:title||"Untitled document"},...a.filter(x=>x.id!==id)].slice(0,5);try{localStorage.setItem("docs",JSON.stringify(a))}catch{}paintRecent()}
+function paintRecent(){const box=$("recent");box.textContent="";let a=[];try{a=JSON.parse(localStorage.getItem("docs")||"[]")}catch{}
+  if(a.length)box.appendChild(el("div",null,"Recent documents"));
+  a.forEach(x=>{const l=el("a",null,"↻ "+x.title);l.onclick=()=>{setMode("url");$("url").value="https://docs.google.com/document/d/"+x.id+"/edit";go.click()};box.appendChild(l)})}
+async function readGoogleDoc(id){
+  await signIn();
+  let r=await docsGet(id);
+  if(r.status===404||r.status===403){ // this document has not been shared with the tool yet: the person picks it once
+    st.textContent="Choose your document in the window that opens, so the tool can open it.";
+    const p=await pickDoc();if(!p)throw new Error("No document was chosen.");
+    id=p;r=await docsGet(id)}
+  if(!r.ok)throw new Error("Google could not open this document ("+r.status+").");
+  const d=await r.json();lastDocId=id;rememberDoc(id,d.title);return docToText(d)}
+async function docEdit(id,excerpt,revised,lt){
+  const t=await getToken(),r=await docsGet(id);
+  if(!r.ok)return{ok:false,message:"Google would not open the document ("+r.status+"). Choose it again with Connect to Google Docs."};
+  const b=buildEditRequests(await r.json(),excerpt,revised,lt);if(!b.ok)return b;
+  const w=await fetch(docsUrl(id)+":batchUpdate",{method:"POST",headers:{Authorization:"Bearer "+t,"Content-Type":"application/json"},body:JSON.stringify({requests:b.requests})});
+  if(!w.ok){const e=await w.json().catch(()=>({}));return{ok:false,message:"Google could not change the document: "+((e.error&&e.error.message)||w.status)}}
+  return{ok:true,message:b.message+" It shows in your open document straight away. Use File > Version history to go back."}}
+$("docsBtn").onclick=async()=>{
+  if(!CFG.googleClientId){st.textContent="Google sign-in is not set up on this site yet. Please ask the site owner.";return}
+  try{st.textContent="";await signIn();const id=await pickDoc();if(!id)return;setMode("url");$("url").value="https://docs.google.com/document/d/"+id+"/edit";go.click()}
+  catch(e){st.textContent=e.message}};
+paintRecent();
+
+const api=async(n,b,again)=>{let r;
+  const h={"Content-Type":"application/json"};if(TOKEN)h.Authorization="Bearer "+TOKEN;
+  try{r=await fetch("/.netlify/functions/"+n,{method:"POST",headers:h,body:JSON.stringify(b)})}
   catch{const e=new Error("Network problem. Check your connection and try again.");e.retryable=true;throw e}
   const d=await r.json().catch(()=>({}));
-  if(!r.ok){const e=new Error(d.error||("The server took too long or had a problem ("+r.status+")"));e.retryable=d.retryable!==false&&(r.status>=500||r.status===429);e.retryAfter=d.retryAfter||0;throw e}
+  if(d&&d.quota){QUOTA=d.quota;paintAcct()}
+  if(!r.ok){
+    if(r.status===401&&d.code==="signin"&&!again&&CFG.googleClientId){TOKEN="";await signIn();return api(n,b,true)}
+    const e=new Error(d.error||("The server took too long or had a problem ("+r.status+")"));e.retryable=d.retryable!==false&&(r.status>=500||r.status===429);e.retryAfter=d.retryAfter||0;throw e}
   return d};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // Retries on its own (up to 3 tries) for slow, rate-limited or malformed AI replies
@@ -371,7 +505,7 @@ function drawBulk(){
       const act=el("td"),vb=el("button","ghost sm","View");vb.onclick=()=>viewItem(it);act.appendChild(vb);tr.appendChild(act)}
     else{
       const t=el("td",null,{queued:"Queued",reading:"Reading page…",analysing:"Analysing…",failed:"Failed: "+it.error}[it.status]);t.colSpan=CATS.length+1;if(it.status==="failed")t.style.color="var(--bad)";t.style.whiteSpace="normal";tr.appendChild(t);
-      const act=el("td");if(it.status==="failed"&&!bulk.running){const rb=el("button","ghost sm","Retry");rb.onclick=async()=>{bulk.running=true;go.disabled=true;await doItem(it,{kw:$("kw").value.trim(),lang:$("lang").value,lt:true});bulk.running=false;go.disabled=false;drawBulk()};act.appendChild(rb)}tr.appendChild(act)}
+      const act=el("td");if(it.status==="failed"&&!bulk.running){const rb=el("button","ghost sm","Retry");rb.onclick=async()=>{try{if(needSignIn())await signIn()}catch(e){st.textContent=e.message;return}bulk.running=true;go.disabled=true;await doItem(it,{kw:$("kw").value.trim(),lang:$("lang").value,lt:true});bulk.running=false;go.disabled=false;drawBulk()};act.appendChild(rb)}tr.appendChild(act)}
     tb.appendChild(tr)});
   wrap.appendChild(tb);card.appendChild(wrap);out.appendChild(card)}
 async function doItem(it,o){
@@ -389,7 +523,7 @@ async function runBulk(){
   const urls=urlsFrom($("bulkTxt").value);
   if(!urls.length){st.textContent="Add at least one page address starting with http:// or https://";return}
   bulk={items:urls.map(url=>({url,status:"queued"})),running:true,stop:false,viewing:false};
-  go.disabled=true;st.textContent="";drawBulk();
+  go.disabled=true;st.textContent="";try{if(needSignIn())await signIn()}catch(e){st.textContent=e.message;go.disabled=false;return}drawBulk();
   const kw=$("kw").value.trim(),lang=$("lang").value;let lt=true,n=0;
   for(const it of bulk.items){
     if(bulk.stop)break;
@@ -401,13 +535,15 @@ async function runBulk(){
 
 go.onclick=async()=>{
   if(mode==="bulk"){runBulk();return}
-  let t=txt.value.trim();const pageUrl=$("url").value.trim(),kw=$("kw").value.trim(),useUrl=mode==="url";
+  let t=txt.value.trim();const pageUrl=$("url").value.trim(),kw=$("kw").value.trim(),useUrl=mode==="url",docId=(mode==="url"&&($("url").value.match(DOCRE)||[])[1])||null;
   if(useUrl&&!/^https?:\/\/\S+$/i.test(pageUrl)){st.textContent="Enter a full page address starting with http:// or https://";return}
   if(!useUrl&&words(t)<100){st.textContent="Paste at least 100 words to check.";return}
   go.disabled=true;st.textContent="";
   try{
-    if(useUrl){loading("Reading the page…");const x=await apiRetry("extract",{url:pageUrl},retryMsg);t=x.text;txt.value=t;$("wc").textContent=words(t)+" words";st.textContent="Read "+words(t).toLocaleString()+" words from the page.";if(words(t)<100)throw new Error("Only "+words(t)+" words could be read from that page. It may load its text with JavaScript or block automated readers. Switch to Paste text and add the article manually.")}
-    loading("Reviewing your content…");ctx={text:t,kw};
+    if(needSignIn())await signIn();
+    if(docId){loading("Opening your Google document…");t=await readGoogleDoc(docId);txt.value=t;$("wc").textContent=words(t)+" words";if(words(t)<100)throw new Error("This document has fewer than 100 words. Write a little more, then check again.")}
+    else if(useUrl){loading("Reading the page…");const x=await apiRetry("extract",{url:pageUrl},retryMsg);t=x.text;txt.value=t;$("wc").textContent=words(t)+" words";st.textContent="Read "+words(t).toLocaleString()+" words from the page.";if(words(t)<100)throw new Error("Only "+words(t)+" words could be read from that page. It may load its text with JavaScript or block automated readers. Switch to Paste text and add the article manually.")}
+    loading("Reviewing your content…");ctx={text:t,kw,doc:docId?lastDocId:null};
     const [a,u,g]=await Promise.allSettled([apiRetry("analyze",{text:t,keyword:kw},retryMsg),apiRetry("uniqueness",{text:t,keyword:kw,selfUrl:useUrl?pageUrl:""},retryMsg),checkGrammar(t,$("lang").value)]);
     if(a.status!=="fulfilled")throw a.reason;
     const res=a.value;res.categories=res.categories||{};let src=[];

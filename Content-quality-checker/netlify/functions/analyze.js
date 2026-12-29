@@ -1,5 +1,6 @@
 const{json,body,timeout,deadline,fail}=require("../lib/util");
 const{parseLoose}=require("../lib/json");
+const gate=require("../lib/gate");
 const K={relevance:"every section, heading and paragraph serves the main topic and search intent; flag off-topic sections, tangents, filler and unrelated promotion (quote the heading or opening words)",value:"solves the reader's need, matches search intent, goes beyond the obvious",originality:"fresh angle, own insight and voice, not generic or AI-sounding",readiness:"structure, headings, intro, conclusion, flow, formatting, ready to publish",grammar:"spelling, grammar, punctuation, awkward phrasing",eeat:"experience, expertise, authority, first-hand evidence, author credentials, citations",trust:"accuracy, sources, balanced claims, no exaggeration, transparency",info:"specific facts, data, examples, depth versus filler"};
 const ALIAS=[["info",/valuable|information|info/],["eeat",/eeat|eat|experience|expertise|authorit/],["originality",/origin/],["relevance",/relevan|focus|topic/],["readiness",/read/],["grammar",/grammar|spelling/],["trust",/trust/],["value",/value/]];
 const keyOf=n=>{const s=String(n||"").toLowerCase().replace(/[^a-z]/g,"");const a=ALIAS.find(([,re])=>re.test(s));return a&&a[0]};
@@ -39,11 +40,13 @@ exports.handler=async e=>{
  const left=deadline(),{text="",keyword=""}=body(e);const{AI_API_KEY,AI_BASE_URL,AI_MODEL}=process.env;
  if(!AI_API_KEY||!AI_BASE_URL||!AI_MODEL)return json(500,{error:"AI is not configured. Set AI_API_KEY, AI_BASE_URL and AI_MODEL in Netlify."});
  if(text.trim().split(/\s+/).length<100)return json(400,{error:"Need at least 100 words."});
+ const gt=await gate.begin(e,{kind:"check",parts:[text,keyword]});if(gt.stop)return gt.stop;
  const wc=text.trim().split(/\s+/).length,{body:t,note}=prepare(text,wc),all=Object.keys(K),cats={};let verdict="";
  try{
   const o=await ask(prompt(all,t,keyword,note),left);verdict=String((o&&o.verdict)||"");normalise(o,cats);
   const missing=all.filter(k=>!cats[k]||cats[k].score===null);
   if(missing.length&&left()>8000){try{normalise(await ask(prompt(missing,t,keyword,note),left),cats)}catch{}}
   if(!Object.keys(cats).length)throw new Error("The model returned no usable scores. Try a larger model.");
-  return json(200,{categories:cats,verdict})
+  const result={categories:cats,verdict},quota=await gt.commit(result);
+  return json(200,{...result,quota})
  }catch(err){return fail(err,"AI analysis failed: ")}};

@@ -1,5 +1,6 @@
 const{json,body,timeout,deadline,fail}=require("../lib/util");
 const{parseLoose}=require("../lib/json");
+const gate=require("../lib/gate");
 const dec=s=>String(s||"").replace(/<[^>]+>/g,"").replace(/&amp;/g,"&").replace(/&#x27;|&#39;/g,"'").replace(/&quot;/g,'"');
 const strip=u=>String(u).replace(/^https?:\/\/(www\.)?/,"").replace(/\/$/,"");
 const STOP=new Set("the and for that with this from have has had are was were been will would could should their there which about into than then them they also more most such other some any can may not but its our out all use used using one two how what when where who why your you these those over under between through while after before during each both many much very just only even like make made well being does doing said says need needs include includes including within without across upon whether however therefore because title heading headline meta description keyword keywords introduction conclusion section sections body text example examples paragraph subheading".split(" "));
@@ -36,6 +37,7 @@ async function ask(p,left,tries=2){
 exports.handler=async e=>{
  const left=deadline(),{text="",keyword="",selfUrl=""}=body(e),{AI_API_KEY,AI_BASE_URL,AI_MODEL}=process.env,self=selfUrl?strip(selfUrl):"";
  if(!AI_API_KEY||!AI_BASE_URL||!AI_MODEL)return json(200,{score:null,summary:"AI is not configured."});
+ const gt=await gate.begin(e,{kind:"uniq",parts:[text,keyword]});if(gt.stop)return gt.stop;
  const rs=await Promise.all(topicQueries(text,keyword).map(q=>search(q).catch(err=>({err}))));
  if(rs.every(r=>r.err))return json(200,{score:null,summary:"Web search was unavailable"+(String(rs[0].err.message).includes("no search key")?". Set TAVILY_API_KEY (free, no card) in Netlify.":" ("+rs[0].err.message+").")});
  const seen=new Set(),pages=[];
@@ -46,7 +48,9 @@ exports.handler=async e=>{
  try{
   const o=await ask(prompt,left),sc=Math.max(0,Math.min(100,Math.round(+o.score)));
   if(isNaN(sc))throw new Error("the model returned no score");
-  return json(200,{score:sc,summary:String(o.summary||""),
+  const result={score:sc,summary:String(o.summary||""),
    issues:(Array.isArray(o.issues)?o.issues:[]).slice(0,3).map(i=>({problem:String(i.problem||""),excerpt:String(i.excerpt||""),fix:String(i.fix||"")})),
-   sources:(Array.isArray(o.closest)?o.closest:[]).map(c=>top[(+c.n)-1]).filter(Boolean).slice(0,4).map(x=>({url:x.url,title:x.title}))})
+   sources:(Array.isArray(o.closest)?o.closest:[]).map(c=>top[(+c.n)-1]).filter(Boolean).slice(0,4).map(x=>({url:x.url,title:x.title}))};
+  const quota=await gt.commit(result);
+  return json(200,{...result,quota})
  }catch(err){return fail(err,"Uniqueness check failed: ")}};
