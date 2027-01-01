@@ -157,11 +157,11 @@ const $=id=>document.getElementById(id);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const words=s=>(s.trim().match(/\S+/g)||[]).length;
 const txt=$("txt"),out=$("out"),st=$("status"),go=$("go");
-const APP_VERSION="2026-12-29.1";
-let CFG={googleClientId:"",googleApiKey:"",googleAppId:"",limits:{}};
-fetch("/.netlify/functions/config").then(r=>r.json()).then(d=>{CFG=d;if(window.tryInitGoogle)window.tryInitGoogle()}).catch(()=>{});
+const APP_VERSION="2026-12-30.1";
+let CFG={googleClientId:"",googleApiKey:"",googleAppId:"",docsAppUrl:"",limits:{}};
+fetch("/api/config").then(r=>r.json()).then(d=>{CFG=d;if(window.tryInitGoogle)window.tryInitGoogle()}).catch(()=>{});
 let mode="text",ctx={text:"",kw:""};
-fetch("/.netlify/functions/version").then(r=>r.ok?r.json():Promise.reject()).then(d=>{const ok=d.version===APP_VERSION;$("ver").textContent=ok?"Version "+APP_VERSION:"Out of date: page "+APP_VERSION+", functions "+d.version+". Upload the netlify folder again.";if(!ok)$("ver").style.color="#F6C26B"}).catch(()=>{$("ver").textContent="Functions not found or out of date. Upload the netlify folder again.";$("ver").style.color="#F6C26B"});
+fetch("/api/version").then(r=>r.ok?r.json():Promise.reject()).then(d=>{const ok=d.version===APP_VERSION;$("ver").textContent=ok?"Version "+APP_VERSION:"Out of date: page "+APP_VERSION+", functions "+d.version+". Upload the netlify folder again.";if(!ok)$("ver").style.color="#F6C26B"}).catch(()=>{$("ver").textContent="Functions not found or out of date. Upload the netlify folder again.";$("ver").style.color="#F6C26B"});
 function setMode(m){mode=m;$("tabText").className=m==="text"?"on":"";$("tabUrl").className=m==="url"?"on":"";$("tabBulk").className=m==="bulk"?"on":"";$("boxText").hidden=m!=="text";$("boxUrl").hidden=m!=="url";$("boxBulk").hidden=m!=="bulk";$("wc").hidden=m!=="text";go.textContent=m==="bulk"?"Check all URLs":"Check content"}
 $("tabText").onclick=()=>setMode("text");$("tabUrl").onclick=()=>setMode("url");$("tabBulk").onclick=()=>setMode("bulk");
 txt.addEventListener("paste",e=>{
@@ -382,14 +382,21 @@ function rememberDoc(id,title){let a=[];try{a=JSON.parse(localStorage.getItem("d
 function paintRecent(){const box=$("recent");box.textContent="";let a=[];try{a=JSON.parse(localStorage.getItem("docs")||"[]")}catch{}
   if(a.length)box.appendChild(el("div",null,"Recent documents"));
   a.forEach(x=>{const l=el("a",null,"↻ "+x.title);l.onclick=()=>{setMode("url");$("url").value="https://docs.google.com/document/d/"+x.id+"/edit";go.click()};box.appendChild(l)})}
+const googleMsg=async r=>{try{const e=await r.clone().json();return(e.error&&e.error.message)||""}catch{return""}};
+const DOCS_OFF="The Google Docs API is not turned on for this site's Google project. The site owner needs to enable it in the Google Cloud Library (see GOOGLE-SETUP.md).";
 async function readGoogleDoc(id){
   await signIn();
   let r=await docsGet(id);
   if(r.status===404||r.status===403){ // this document has not been shared with the tool yet: the person picks it once
+    if(/has not been used|is disabled/i.test(await googleMsg(r)))throw new Error(DOCS_OFF);
     st.textContent="Choose your document in the window that opens, so the tool can open it.";
-    const p=await pickDoc();if(!p)throw new Error("No document was chosen.");
+    let p;try{p=await pickDoc()}catch(e){throw new Error(e.message)}
+    if(!p)throw new Error("No document was chosen.");
     id=p;r=await docsGet(id)}
-  if(!r.ok)throw new Error("Google could not open this document ("+r.status+").");
+  if(!r.ok){
+    const m=await googleMsg(r);
+    if(/has not been used|is disabled/i.test(m))throw new Error(DOCS_OFF);
+    throw new Error("Google did not give the tool access to this document ("+r.status+(m?": "+m:"")+"). If you have just chosen it, the site owner should check the Google setup: the project number (GOOGLE_APP_ID), the Picker key and the account you are signed in with.")}
   const d=await r.json();lastDocId=id;rememberDoc(id,d.title);return docToText(d)}
 async function docEdit(id,excerpt,revised,lt){
   const t=await getToken(),r=await docsGet(id);
@@ -399,14 +406,15 @@ async function docEdit(id,excerpt,revised,lt){
   if(!w.ok){const e=await w.json().catch(()=>({}));return{ok:false,message:"Google could not change the document: "+((e.error&&e.error.message)||w.status)}}
   return{ok:true,message:b.message+" It shows in your open document straight away. Use File > Version history to go back."}}
 $("docsBtn").onclick=async()=>{
-  if(!CFG.googleClientId){st.textContent="Google sign-in is not set up on this site yet. Please ask the site owner.";return}
+  if(!CFG.googleClientId&&CFG.docsAppUrl){window.open(CFG.docsAppUrl,"_blank","noopener");return} // no Google keys: the Docs checker page does the work
+  if(!CFG.googleClientId){st.textContent="The Google Docs connection is not set up on this site yet. Please ask the site owner.";return}
   try{st.textContent="";await signIn();const id=await pickDoc();if(!id)return;setMode("url");$("url").value="https://docs.google.com/document/d/"+id+"/edit";go.click()}
   catch(e){st.textContent=e.message}};
 paintRecent();
 
 const api=async(n,b,again)=>{let r;
   const h={"Content-Type":"application/json"};if(TOKEN)h.Authorization="Bearer "+TOKEN;
-  try{r=await fetch("/.netlify/functions/"+n,{method:"POST",headers:h,body:JSON.stringify(b)})}
+  try{r=await fetch("/api/"+n,{method:"POST",headers:h,body:JSON.stringify(b)})}
   catch{const e=new Error("Network problem. Check your connection and try again.");e.retryable=true;throw e}
   const d=await r.json().catch(()=>({}));
   if(d&&d.quota){QUOTA=d.quota;paintAcct()}
@@ -540,6 +548,7 @@ go.onclick=async()=>{
   if(!useUrl&&words(t)<100){st.textContent="Paste at least 100 words to check.";return}
   go.disabled=true;st.textContent="";
   try{
+    if(docId&&!CFG.googleClientId)throw new Error("Google Docs are checked on the Docs checker page. Click Connect to Google Docs on the left.");
     if(needSignIn())await signIn();
     if(docId){loading("Opening your Google document…");t=await readGoogleDoc(docId);txt.value=t;$("wc").textContent=words(t)+" words";if(words(t)<100)throw new Error("This document has fewer than 100 words. Write a little more, then check again.")}
     else if(useUrl){loading("Reading the page…");const x=await apiRetry("extract",{url:pageUrl},retryMsg);t=x.text;txt.value=t;$("wc").textContent=words(t)+" words";st.textContent="Read "+words(t).toLocaleString()+" words from the page.";if(words(t)<100)throw new Error("Only "+words(t)+" words could be read from that page. It may load its text with JavaScript or block automated readers. Switch to Paste text and add the article manually.")}
@@ -562,7 +571,7 @@ go.onclick=async()=>{
   if(!pm&&!hm)return;
   document.body.classList.add("shared");loading("Opening shared report…");
   try{let d;
-    if(pm){const r=await fetch("/.netlify/functions/report?id="+pm[1]);if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||"Report not found");d=await r.json()}
+    if(pm){const r=await fetch("/api/report?id="+pm[1]);if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||"Report not found");d=await r.json()}
     else d=await unpack(hm[1]);
     shared=true;sharedDate=d.date||"";render({categories:d.categories,verdict:d.verdict},d.sources||[])}
   catch(e){out.textContent="";const b=el("div","card err");b.appendChild(el("b",null,"This shared link could not be opened"));b.appendChild(el("div","note",(e&&e.message)||"It may be incomplete or expired."));const a=el("a",null,"Check your own content");a.href="/";b.appendChild(a);out.appendChild(b)}})();
